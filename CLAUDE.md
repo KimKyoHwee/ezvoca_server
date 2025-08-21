@@ -138,30 +138,99 @@ GET /words, GET /words/{id}, GET /words/{id}/audio
 
 ---
 
+## 🤝 프론트엔드 팀 진행 상황 공유 (2025-08-20 업데이트)
+
+### **✅ 프론트엔드 완료 상태**
+**Flutter 앱의 API 아키텍처 전환이 100% 완료됨** - 백엔드 API 연동 대기 중
+
+#### **완료된 작업들**
+1. **SQLite 로컬 DB 완전 제거** ✅
+   - `lib/database/` 폴더 전체 삭제 완료
+   - sqflite, path 의존성 제거 완료
+   - 모든 SQLite 관련 코드 정리 완료
+
+2. **HTTP 클라이언트 인프라 구축** ✅
+   - Dio ^5.3.2 + flutter_secure_storage ^9.0.0 설치 완료
+   - JWT 토큰 관리 시스템 구축 완료
+   - API 인터셉터 및 에러 핸들링 완료
+
+3. **API 서비스 레이어 구현** ✅
+   ```dart
+   lib/config/api_config.dart      # API 엔드포인트 설정
+   lib/services/api_client.dart    # HTTP 클라이언트
+   lib/services/word_service.dart  # 단어 API 서비스  
+   lib/services/study_service.dart # 학습 API 서비스
+   ```
+
+4. **상태 관리 API 기반 전환** ✅
+   ```dart
+   lib/providers/api_provider.dart
+   ├── apiClientProvider          # API 클라이언트 싱글톤
+   ├── authStateProvider         # 인증 상태 관리 (현재 false)
+   ├── learningCountersProvider  # GET /api/me/counters 대응
+   ├── dailyStudyCardsProvider   # GET /api/daily-sets 대응
+   └── ApiMutations             # POST /api/reviews, POST /api/leech 대응
+   ```
+
+5. **UI 레이어 API 연동 준비** ✅
+   - 인증 상태별 조건부 렌더링 구현
+   - "백엔드 API 연동 대기 중" 화면 표시
+   - 네트워크 상태 표시기 추가
+
+6. **테스트 코드 API 기반 업데이트** ✅
+   - 모든 테스트를 API 프로바이더 모킹으로 전환
+   - 테스트 통과 확인 완료
+
+### **🎯 백엔드 API 서버 대기 중인 기능들**
+```dart
+// 프론트엔드에서 준비 완료된 API 호출 인터페이스
+POST /api/auth/oauth/{provider}  # OAuth 로그인
+GET /api/words                   # 단어 목록 조회
+GET /api/daily-sets             # 오늘의 학습 세트
+POST /api/reviews               # 학습 결과 저장 (SRS 알고리즘)
+POST /api/leech/{wordId}        # 어려운 단어 마킹
+GET /api/me/counters            # 학습 통계 조회
+```
+
+### **🔄 백엔드 API 연동 시 활성화 예정**
+- `authStateProvider` → true로 변경
+- JWT 인증 플로우 활성화
+- 실제 API 데이터 기반 UI 렌더링
+- 오프라인 캐싱 전략 구현
+
+### **📋 백엔드 팀 요청사항**
+1. **우선 구현 필요 엔티티**: User, Word, Card, Review, DailySet
+2. **JWT 인증 체계**: OAuth (Google/Apple) 로그인 지원
+3. **API 엔드포인트**: 위 6개 핵심 API 우선 구현
+4. **CORS 설정**: 로컬 개발 시 `localhost:3000` (Flutter 웹) 허용
+5. **API 문서화**: Swagger/OpenAPI 스펙 제공
+
+---
+
 ## 🌐 배포 및 환경 관리 (2025-08-19)
 
 ### **배포 아키텍처 - AWS 기반**
 
-#### **Production 환경**
+#### **Production 환경 (초기 저비용 구성)**
 ```yaml
-# 🏗️ AWS 인프라 구성
+# 💰 최저 비용 AWS 인프라 구성 (사용자 적은 초기 단계)
 Backend Server: 
-  - AWS ECS Fargate (컨테이너 기반, 서버리스)
-  - Application Load Balancer (ALB)
-  - Auto Scaling (CPU/Memory 기반)
+  - AWS EC2 t3.micro (1 vCPU, 1GB RAM) - 프리티어 활용
+  - 또는 Lightsail $5/월 (더 저렴한 대안)
+  - 단일 인스턴스 배포 (Auto Scaling 없음)
   
 Database:
-  - PostgreSQL: AWS RDS (Multi-AZ, 자동 백업)
-  - Redis: AWS ElastiCache (클러스터 모드)
-  - Meilisearch: ECS 컨테이너 또는 EC2
+  - PostgreSQL: AWS RDS t3.micro (프리티어 20GB)
+  - Redis: ElastiCache t3.micro (대안: 메모리 내 Redis)
+  - Meilisearch: EC2 인스턴스 내 도커 컨테이너로 실행
   
 Storage & CDN:
-  - AWS S3: 오디오 파일, 정적 에셋
-  - CloudFront: 글로벌 CDN
+  - AWS S3: Standard 스토리지 (CDN 없이 직접 액세스)
+  - CloudFront: 제외 (트래픽 적을 때는 비용 절약)
   
 Monitoring:
-  - CloudWatch: 로그, 메트릭, 알람
-  - X-Ray: 분산 추적 (선택사항)
+  - CloudWatch: 기본 모니터링만 (상세 모니터링 비활성화)
+  - 로그는 EC2 로컬 파일로 관리
 ```
 
 #### **환경 구분 설정**
@@ -178,19 +247,36 @@ aws.s3.bucket=ezvoca-prod-bucket
 aws.cloudfront.domain=${CLOUDFRONT_DOMAIN}
 ```
 
-#### **배포 파이프라인 (권장)**
+#### **배포 파이프라인 (간소화)**
 ```yaml
-# GitHub Actions + AWS
+# 초기 저비용 배포 방식
 1. 코드 푸시 → GitHub Actions
-2. Docker 이미지 빌드 → ECR 푸시  
-3. ECS 서비스 업데이트
-4. 헬스 체크 → 롤백 가능
+2. JAR 파일 빌드
+3. EC2 인스턴스로 직접 배포 (rsync 또는 S3)
+4. 애플리케이션 재시작
 ```
 
-#### **비용 최적화**
-- **개발**: RDS/ElastiCache t3.micro, ECS Fargate 최소 사양
-- **운영**: 트래픽 기반 Auto Scaling 설정
-- **예상 월 비용**: $50-200 (초기), $200-500 (운영 단계)
+#### **초기 단계 비용 최적화**
+- **EC2**: t3.micro (프리티어 750시간/월)
+- **RDS**: t3.micro PostgreSQL (프리티어 750시간/월)
+- **ElastiCache**: t3.micro Redis 또는 인메모리 Redis 사용
+- **S3**: Standard 스토리지 (5GB 프리티어)
+- **예상 월 비용**: **$10-30** (프리티어 활용 시), **$30-80** (프리티어 종료 후)
+
+#### **비용 절약 전략**
+```yaml
+프리티어 최대 활용:
+  - EC2 t3.micro: 첫 12개월 무료
+  - RDS t3.micro: 첫 12개월 무료  
+  - S3 5GB: 첫 12개월 무료
+  - Lambda: 매월 100만 요청 무료 (향후 고려)
+
+추가 절약:
+  - Reserved Instance: 1년 약정 시 30-50% 할인
+  - Spot Instance: 필요시 70-90% 할인 (불안정)
+  - CloudFront 제외: 트래픽 적을 때는 S3 직접 액세스
+  - 상세 모니터링 비활성화: CloudWatch 비용 절약
+```
 
 ### **환경별 설정 관리**
 
@@ -211,18 +297,26 @@ DB_PASSWORD=${SSM:/ezvoca/prod/db-password}
 MEILISEARCH_API_KEY=${SSM:/ezvoca/prod/meilisearch-key}
 ```
 
-#### **3. Docker 컨테이너화**
+#### **3. 간단한 JAR 배포 (Docker 대신 비용 절약)**
+```bash
+# 로컬 빌드 후 EC2 배포
+./gradlew clean build -x test
+scp build/libs/*.jar ec2-user@your-ec2-ip:~/app.jar
+
+# EC2에서 애플리케이션 실행
+ssh ec2-user@your-ec2-ip
+nohup java -jar app.jar --spring.profiles.active=prod > app.log 2>&1 &
+```
+
+#### **4. 대안: Docker 사용시 (선택사항)**
 ```dockerfile
-# Dockerfile (멀티 스테이지 빌드)
-FROM openjdk:17-jdk-slim as build
+# 단일 스테이지 빌드 (빌드 시간 단축)
+FROM openjdk:17-jdk-slim
 COPY . /app
 WORKDIR /app
 RUN ./gradlew clean build -x test
-
-FROM openjdk:17-jre-slim
-COPY --from=build /app/build/libs/*.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "/app.jar"]
+ENTRYPOINT ["java", "-jar", "build/libs/ezvoca-server-0.0.1-SNAPSHOT.jar"]
 ```
 
 ---
