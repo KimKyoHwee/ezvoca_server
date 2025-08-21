@@ -38,16 +38,19 @@ GET /words, GET /words/{id}, GET /words/{id}/audio
 - 프론트엔드는 REST API를 통해서만 데이터 접근
 - 단일 데이터 소스(Single Source of Truth) 확보
 
-### **Phase 1: 백엔드 기반 구축 (최우선 - 1-2주)**
-1. **핵심 엔티티 완성** (Word, Card, Review, DailySet, Example, Synonym)
-2. **JWT 인증 체계 구축** (SecurityConfig, JwtTokenProvider, OAuth)
-3. **필수 API 엔드포인트 구현**:
-   - `POST /api/auth/oauth/{provider}` - 로그인
-   - `GET /api/words` - 단어 목록
-   - `GET /api/daily-sets` - 오늘의 학습 세트
-   - `POST /api/reviews` - 학습 결과 저장 (SRS 알고리즘)
-   - `GET /api/me/counters` - 학습 통계
-   - `POST /api/leech/{wordId}` - 어려운 단어 처리
+### **✅ Phase 1: 백엔드 기반 구축 완료 (2025-08-21)**
+1. **핵심 엔티티 완성** ✅ (Word, Card, Review, DailySet, Example, Synonym)
+2. **JWT 인증 체계 구축** ✅ (SecurityConfig, JwtTokenProvider, OAuth)
+3. **필수 API 엔드포인트 구현** ✅:
+   - `POST /api/auth/oauth/{provider}` - 로그인 ✅
+   - `GET /api/words` - 단어 목록 ✅
+   - `GET /api/daily-sets` - 오늘의 학습 세트 ✅
+   - `POST /api/reviews` - 학습 결과 저장 (SRS 알고리즘) ✅
+   - `GET /api/me/counters` - 학습 통계 ✅
+   - `POST /api/leech/{wordId}` - 어려운 단어 처리 ✅
+
+**🚀 커밋**: `347facb - feat: implement Phase 1 backend foundation`  
+**⏱️ 완료일**: 2025-08-21 22:40 KST
 
 ### **기존 백엔드 집중 기능** (Phase 1 완료 후):
 - 단어/예문 Import 파이프라인 — 수동 다운로드 → DB insert
@@ -181,29 +184,168 @@ GET /words, GET /words/{id}, GET /words/{id}/audio
    - 모든 테스트를 API 프로바이더 모킹으로 전환
    - 테스트 통과 확인 완료
 
-### **🎯 백엔드 API 서버 대기 중인 기능들**
-```dart
-// 프론트엔드에서 준비 완료된 API 호출 인터페이스
-POST /api/auth/oauth/{provider}  # OAuth 로그인
-GET /api/words                   # 단어 목록 조회
-GET /api/daily-sets             # 오늘의 학습 세트
-POST /api/reviews               # 학습 결과 저장 (SRS 알고리즘)
-POST /api/leech/{wordId}        # 어려운 단어 마킹
-GET /api/me/counters            # 학습 통계 조회
+### **✅ 백엔드 API 서버 구현 완료 및 사용 가능**
+
+#### **🔗 서버 정보**
+- **Base URL**: `http://localhost:8080` (로컬 개발)
+- **상태**: ✅ 실행 가능 (`./gradlew bootRun`)
+- **Swagger UI**: `http://localhost:8080/swagger-ui.html`
+- **Health Check**: `http://localhost:8080/api/health`
+
+#### **🛡️ 인증 방식**
+- **JWT Bearer Token** 필요 (Authorization: Bearer {token})
+- **제외 경로**: `/api/auth/**`, `/api/health`
+
+#### **📡 구현된 API 엔드포인트**
+
+##### **1. 인증 (Authentication)**
+```bash
+# OAuth 로그인
+POST /api/auth/oauth/{provider}
+# provider: google, apple, kakao
+Content-Type: application/json
+Body: {
+  "email": "user@example.com",
+  "name": "User Name", 
+  "id": "oauth_provider_id",
+  "picture": "profile_image_url"
+}
+Response: {
+  "token": "jwt_token",
+  "user": { "id": 1, "email": "...", "name": "..." }
+}
+
+# 현재 사용자 정보
+GET /api/auth/me
+Authorization: Bearer {jwt_token}
+Response: { "user": { "id": 1, "email": "...", "name": "..." } }
+
+# 토큰 갱신
+POST /api/auth/refresh
+Authorization: Bearer {jwt_token}
+Response: { "token": "new_jwt_token" }
 ```
 
-### **🔄 백엔드 API 연동 시 활성화 예정**
-- `authStateProvider` → true로 변경
-- JWT 인증 플로우 활성화
-- 실제 API 데이터 기반 UI 렌더링
-- 오프라인 캐싱 전략 구현
+##### **2. 단어 (Words)**
+```bash
+# 단어 목록 조회
+GET /api/words?page=0&size=20&difficultyLevel=1&keyword=search
+Authorization: Bearer {jwt_token}
+Response: {
+  "words": [{ "id": 1, "word": "example", "definition": "...", ... }],
+  "page": 0, "size": 20, "total": 1000
+}
 
-### **📋 백엔드 팀 요청사항**
-1. **우선 구현 필요 엔티티**: User, Word, Card, Review, DailySet
-2. **JWT 인증 체계**: OAuth (Google/Apple) 로그인 지원
-3. **API 엔드포인트**: 위 6개 핵심 API 우선 구현
-4. **CORS 설정**: 로컬 개발 시 `localhost:3000` (Flutter 웹) 허용
-5. **API 문서화**: Swagger/OpenAPI 스펙 제공
+# 단어 상세 조회
+GET /api/words/{id}
+Authorization: Bearer {jwt_token}  
+Response: {
+  "id": 1, "word": "example", "definition": "...",
+  "examples": [{ "sentence": "...", "translation": "..." }],
+  "synonyms": [{ "synonym": "sample" }]
+}
+
+# 단어 오디오 URL
+GET /api/words/{id}/audio
+Authorization: Bearer {jwt_token}
+Response: {
+  "audioUrl": "presigned_s3_url", 
+  "word": "example", 
+  "expiresIn": 3600
+}
+```
+
+##### **3. 학습 (Study)**
+```bash
+# 오늘의 학습 세트
+GET /api/daily-sets
+Authorization: Bearer {jwt_token}
+Response: {
+  "dailySet": {
+    "id": 1, "name": "Daily Set 2025-08-21", 
+    "words": [{ "id": 1, "word": "example", "cardStatus": "NEW", "isDue": true }]
+  }
+}
+
+# 학습 결과 제출
+POST /api/reviews
+Authorization: Bearer {jwt_token}
+Content-Type: application/json
+Body: {
+  "wordId": 1,
+  "rating": 3,  // 1=again, 2=hard, 3=good, 4=easy
+  "responseTimeMs": 2500
+}
+Response: {
+  "success": true,
+  "card": { "id": 1, "status": "LEARNING", "nextDueAt": "2025-08-22T10:00:00" },
+  "review": { "id": 1, "rating": 3, "reviewedAt": "2025-08-21T22:00:00" }
+}
+
+# 어려운 단어 마킹
+POST /api/leech/{wordId}  
+Authorization: Bearer {jwt_token}
+Response: {
+  "success": true,
+  "card": { "id": 1, "status": "LEECH", "wordId": 1 },
+  "message": "Card marked as leech"
+}
+```
+
+##### **4. 통계 (Statistics)**
+```bash
+# 학습 통계 조회
+GET /api/me/counters?exclude=reviewsToday,averageRating
+Authorization: Bearer {jwt_token}
+Response: {
+  "counters": {
+    "totalCards": 150,
+    "newCards": 20,
+    "learningCards": 45, 
+    "reviewCards": 80,
+    "leechCards": 5,
+    "dueCards": 25,
+    "correctReviews": 1200,
+    "incorrectReviews": 300
+  }
+}
+```
+
+### **🔄 프론트엔드 연동 가이드**
+
+#### **1. 개발 환경 설정**
+```dart
+// lib/config/api_config.dart
+class ApiConfig {
+  static const String baseUrl = 'http://localhost:8080';
+  static const String apiPrefix = '/api';
+}
+```
+
+#### **2. 인증 토큰 관리**
+```dart
+// JWT 토큰을 모든 API 요청 헤더에 포함
+final token = await SecureStorage.getToken();
+final headers = {
+  'Authorization': 'Bearer $token',
+  'Content-Type': 'application/json',
+};
+```
+
+#### **3. 에러 처리**
+- **401 Unauthorized**: 토큰 만료 → 자동 로그아웃
+- **403 Forbidden**: 권한 없음
+- **404 Not Found**: 리소스 없음 
+- **500 Internal Server Error**: 서버 오류
+
+### **📋 프론트엔드 팀 연동 체크리스트**
+- [ ] **로컬 백엔드 서버 실행**: `./gradlew bootRun`
+- [ ] **Health Check 확인**: GET `http://localhost:8080/api/health`
+- [ ] **OAuth 테스트**: 구글 로그인 플로우 구현
+- [ ] **JWT 토큰 저장**: flutter_secure_storage 활용
+- [ ] **API 호출 테스트**: 6개 핵심 엔드포인트 검증
+- [ ] **에러 핸들링**: 401, 403, 500 상태코드 처리
+- [ ] **CORS 설정**: 필요시 SecurityConfig 수정 요청
 
 ---
 
